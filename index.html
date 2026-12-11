@@ -76,12 +76,12 @@ label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
   </form>
 </section>
 <section class="cap" id="sec-cap" aria-label="Adicionar equipamento" hidden>
-  <p id="cap-help">Fotografe o equipamento de frente para a etiqueta. A IA lê tipo, fabricante, modelo, part number e nº de série, e você confere antes de salvar.</p>
+  <p id="cap-help">Fotografe o equipamento e a etiqueta. Pode mandar várias fotos do mesmo item (frente, etiqueta, nº de série): a IA lê todas juntas e você confere antes de salvar.</p>
   <div class="cap-row">
     <label class="btn primary" for="in-cam">Tirar foto do equipamento
       <input class="file" id="in-cam" type="file" accept="image/*" capture="environment"></label>
-    <label class="btn" for="in-gal">Da galeria
-      <input class="file" id="in-gal" type="file" accept="image/*"></label>
+    <label class="btn" for="in-gal">Da galeria (várias)
+      <input class="file" id="in-gal" type="file" accept="image/*" multiple></label>
     <button class="btn" id="btn-manual" type="button">Digitar</button>
   </div>
   <div class="status" id="status" role="status" aria-live="polite" hidden></div>
@@ -93,6 +93,8 @@ label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 .tools select{max-width:150px}
 .list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.tw{position:relative;width:56px;height:56px}
+.tw .n{position:absolute;right:-4px;bottom:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ink);color:var(--surface);font-size:.72rem;font-weight:600;display:grid;place-items:center}
 .thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--soft);display:grid;place-items:center;color:var(--accent);font-weight:600;font-size:1.2rem}
 .info{background:none;border:0;padding:0;text-align:left;min-width:0}
 .info strong{display:block;font-weight:600;overflow-wrap:anywhere}
@@ -122,9 +124,19 @@ label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 dialog{width:min(560px,100%);max-width:100%;max-height:100dvh;margin:auto auto 0;border:0;border-radius:18px 18px 0 0;padding:0;background:var(--surface);color:var(--ink)}
 @media (min-width:640px){dialog{margin:auto;border-radius:18px}}
 dialog::backdrop{background:rgba(10,12,14,.55)}
-.sheet{padding:18px 16px 20px;display:grid;gap:12px}
+.sheet{padding:18px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.fotobox{display:grid;gap:8px;min-width:0}
 .sheet-head{display:flex;gap:12px;align-items:center}
-.sheet-head img{width:72px;height:72px;border-radius:10px;object-fit:cover;flex:none}
+.fotos{display:flex;gap:10px;overflow-x:auto;padding:8px 2px 2px}
+.foto{position:relative;flex:none}
+.foto .fimg{display:block;padding:0;border:0;background:none;border-radius:10px}
+.foto img{width:76px;height:76px;border-radius:10px;object-fit:cover;display:block;border:1px solid var(--line)}
+.foto:first-child img{border:3px solid var(--accent)}
+.foto .x{position:absolute;top:-8px;right:-8px;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.05rem;line-height:1}
+.foto-add{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.foto-add .btn{min-height:44px;font-size:.92rem}
+label.btn.off{opacity:.45;pointer-events:none}
+.fmeta{font-size:.82rem;color:var(--muted)}
 .sheet-head h2{font-size:1.15rem;font-weight:600}
 .sheet-head p{color:var(--muted);font-size:.85rem}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -139,8 +151,16 @@ dialog::backdrop{background:rgba(10,12,14,.55)}
 <dialog id="dlg" aria-labelledby="dlg-title">
   <form class="sheet" id="form" novalidate>
     <div class="sheet-head">
-      <img id="dlg-img" alt="Foto enviada" hidden>
       <div><h2 id="dlg-title">Novo equipamento</h2><p id="dlg-sub"></p></div>
+    </div>
+    <div class="fotobox">
+      <div class="fotos" id="fotos" aria-label="Fotos do item"></div>
+      <p class="fmeta" id="fotos-n"></p>
+      <div class="foto-add">
+        <label class="btn" for="in-cam2" id="lb-cam2">Tirar mais uma<input class="file" id="in-cam2" type="file" accept="image/*" capture="environment"></label>
+        <label class="btn" for="in-gal2" id="lb-gal2">Mais da galeria<input class="file" id="in-gal2" type="file" accept="image/*" multiple></label>
+      </div>
+      <div class="status" id="fotos-st" role="status" aria-live="polite" hidden></div>
     </div>
     <div class="grid2">
       <div class="field"><label for="f-tipo">Item</label><input id="f-tipo" list="tipos" maxlength="60" autocomplete="off" placeholder="ex.: Rádio ODU"><datalist id="tipos"></datalist></div>
@@ -198,6 +218,7 @@ function el(tag,attrs){var n=document.createElement(tag),k,v,i;
 
 var items=new Map(),nodes=new Map(),busy=new Set();
 var CFG=window.ESTOQUE_CONFIG||{},sb=null,me=null,isAdmin=false,aiOn=true,loaded=false,draft=null,delArmed=false;
+var aiMax=1,pending=null,MAXF=6;
 
 var SUG=["Rádio ODU","Rádio IDU","Antena de micro-ondas","Antena setorial","RRU","BBU","Placa","Módulo SFP","Switch","Roteador","OLT","ONU","DIO","Cordão óptico","Cabo óptico","Caixa de emenda","Cabo coaxial","Conector","Retificador","Bateria"];
 var UNS={un:"un",m:"m",par:"par",cx:"cx",rolo:"rolo"};
@@ -209,6 +230,8 @@ function clean(s,max){return String(s==null?"":s).replace(/\s+/g," ").trim().sli
 function toInt(v,min,max,def){var n=Math.round(Number(v));if(!isFinite(n))return def;return Math.min(max,Math.max(min,n));}
 function splitSeries(s){var out=[],seen={};String(s||"").split(/[,;\n]+/).forEach(function(x){x=clean(x,40);var k=norm(x);if(x&&!seen[k]){seen[k]=1;out.push(x);}});return out.slice(0,60);}
 function okThumb(t){return typeof t==="string"&&t.length<90000&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(t);}
+function fotosOf(it){var a=(it&&Array.isArray(it.fotos)?it.fotos:[]).filter(okThumb);if(!a.length&&it&&okThumb(it.thumb))a=[it.thumb];return a.slice(0,MAXF);}
+function uniq(a){var s={};return a.filter(function(x){if(s[x])return false;s[x]=1;return true;});}
 function titleOf(it){var t=[it.marca,it.modelo||it.pn].filter(Boolean).join(" ");return t||it.tipo||"Sem identificação";}
 function newId(){return "i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function findMatch(v){var m=norm(v.modelo),pn=norm(v.pn);if(!m&&!pn)return null;var b=norm(v.marca),hit=null;
@@ -220,10 +243,10 @@ function setStatus(msg,spin,err){var s=$("status");s.textContent="";if(!msg){s.h
   s.className="status"+(err?" err":"");if(spin)s.append(el("span",{class:"spin","aria-hidden":"true"}));s.append(el("span",{text:msg}));s.hidden=false;}
 
 /* ---------- armazenamento (Supabase) ---------- */
-var COLS=["id","tipo","marca","modelo","pn","area","barras","un","estado","defeito","qtd","local","series","obs","thumb"];
+var COLS=["id","tipo","marca","modelo","pn","area","barras","un","estado","defeito","qtd","local","series","obs","thumb","fotos"];
 function toRow(o){var r={};COLS.forEach(function(k){if(k in o)r[k]=o[k];});if("desc" in o)r.descricao=o.desc;
   if(o.criado)r.criado=new Date(o.criado).toISOString();if(o.atualizado)r.atualizado=new Date(o.atualizado).toISOString();return r;}
-function fromRow(r){var o={};COLS.forEach(function(k){o[k]=r[k];});o.desc=r.descricao||"";o.series=r.series||[];
+function fromRow(r){var o={};COLS.forEach(function(k){o[k]=r[k];});o.desc=r.descricao||"";o.series=r.series||[];o.fotos=r.fotos||[];
   o.criado=r.criado?Date.parse(r.criado):0;o.atualizado=r.atualizado?Date.parse(r.atualizado):0;return o;}
 function chk(res){if(res.error)throw res.error;return res;}
 function saveItem(id,obj){return sb.from("estoque_itens").insert(toRow(obj)).then(chk).then(function(){items.set(id,obj);render();});}
@@ -232,9 +255,6 @@ function patchItem(id,p){return sb.from("estoque_itens").update(toRow(p)).eq("id
 function removeItem(id){return sb.from("estoque_itens").delete().eq("id",id).then(chk).then(function(){items.delete(id);render();});}
 function reload(){return sb.from("estoque_itens").select("*").then(chk).then(function(res){items.clear();
   (res.data||[]).forEach(function(r){items.set(r.id,fromRow(r));});loaded=true;$("warn").textContent="";render();if(draft)refreshMatch();});}
-function readLabel(blob){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(String(f.result).split(",")[1]);};f.onerror=rej;f.readAsDataURL(blob);})
-  .then(function(b64){return sb.functions.invoke("ler-etiqueta",{body:{imagem:b64}});})
-  .then(function(r){if(r.error){var e=new Error("ia");e.status=r.error.context&&r.error.context.status;throw e;}return r.data;});}
 
 /* ---------- lista ---------- */
 function visible(){var q=norm($("q").value),t=$("f-tipo-filtro").value,arr=[];
@@ -246,7 +266,8 @@ function visible(){var q=norm($("q").value),t=$("f-tipo-filtro").value,arr=[];
   return arr;}
 
 function buildRow(id,it){
-  var thumb=okThumb(it.thumb)?el("img",{class:"thumb",src:it.thumb,alt:"",loading:"lazy"}):el("div",{class:"thumb","aria-hidden":"true",text:(it.tipo||titleOf(it)).charAt(0).toUpperCase()});
+  var fs=fotosOf(it),thumb=el("div",{class:"tw"},fs.length?el("img",{class:"thumb",src:fs[0],alt:"",loading:"lazy"}):el("div",{class:"thumb","aria-hidden":"true",text:(it.tipo||titleOf(it)).charAt(0).toUpperCase()}),
+    fs.length>1?el("span",{class:"n mono","aria-label":fs.length+" fotos",text:String(fs.length)}):null);
   var sub=[it.tipo,it.modelo&&it.pn?"PN "+it.pn:"",it.estado==="Com defeito"&&it.defeito?"Defeito: "+it.defeito:it.estado,it.area,it.local,unOf(it)!=="un"?"em "+unOf(it):""].filter(Boolean).join(" · ");
   var ns=(it.series||[]).length;if(ns)sub+=(sub?" · ":"")+ns+" nº de série";
   var info=el("button",{class:"info",type:"button","aria-label":"Editar "+titleOf(it),onclick:function(){openForm({mode:"edit",id:id});}},
@@ -306,26 +327,77 @@ function toCanvas(src,max){var w=src.width||src.naturalWidth,h=src.height||src.n
 function scanBars(src){try{if(!("BarcodeDetector" in window))return Promise.resolve("");
   return new window.BarcodeDetector().detect(src).then(function(r){return r&&r[0]?clean(r[0].rawValue,60):"";},function(){return "";});}catch(e){return Promise.resolve("");}}
 
-function onPhoto(file){
-  if(!file)return;
-  setStatus("Preparando a foto…",true);
-  loadImage(file).then(function(src){
-    var thumb=toCanvas(src,320).toDataURL("image/jpeg",0.6),bars=scanBars(src);
-    function open(vals,note){return bars.then(function(b){if(b)vals.barras=b;setStatus("");openForm({mode:"new",thumb:thumb,values:vals,note:note});});}
-    if(!aiOn)return open({},"A leitura por IA ainda não foi ativada neste site. Preencha os dados.");
-    return new Promise(function(r){toCanvas(src,1400).toBlob(r,"image/jpeg",0.86);}).then(function(blob){
-      setStatus("Identificando o equipamento…",true);
-      return readLabel(blob).then(function(g){
-        g=(g&&typeof g==="object"&&!Array.isArray(g))?Object.assign({},g):{};
-        var conf=norm(g.confianca),got=clean(g.modelo)||clean(g.pn)||clean(g.marca)||clean(g.tipo);
-        return open(g,!got?"Não consegui ler a etiqueta. Preencha os dados.":conf==="alta"?"Lido pela IA. Confira antes de salvar.":"Lido pela IA com dúvida. Confira com atenção, principalmente modelo e série.");
-      },function(e){
-        var s=e&&e.status,m;if(s===503)aiOn=false;
-        m=s===503?"A leitura por IA ainda não foi ativada neste site. Preencha os dados."
-          :s===429?"Muitas fotos em sequência. Preencha esta à mão ou espere um pouco."
-          :"A IA não respondeu desta vez. Preencha os dados à mão ou tente outra foto.";
-        return open({},m);});});
-  }).catch(function(){setStatus("Não consegui abrir essa imagem. Tente uma foto em JPG ou PNG.",false,true);});}
+/* ---------- IA ---------- */
+var AI_OFF="A leitura por IA ainda não foi ativada neste site. Preencha os dados.";
+function aiReady(){return aiOn;}
+function b64(blob){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(String(f.result).split(",")[1]);};f.onerror=rej;f.readAsDataURL(blob);});}
+function aiRead(blobs){return Promise.all(blobs.slice(0,MAXF).map(b64)).then(function(list){return sb.functions.invoke("ler-etiqueta",{body:{imagens:list}});})
+  .then(function(r){if(r.error){var s=r.error.context&&r.error.context.status;if(s===503)aiOn=false;
+    throw {msg:s===503?AI_OFF:s===429?"Muitas fotos em sequência. Preencha à mão ou espere um pouco.":"A IA não respondeu desta vez. Preencha os dados à mão ou tente outra foto."};}
+    return r.data;});}
+/* ---------- fim IA ---------- */
+
+function say(box,msg,spin,err){box.textContent="";if(!msg){box.hidden=true;return;}
+  box.className="status"+(err?" err":"");if(spin)box.append(el("span",{class:"spin","aria-hidden":"true"}));box.append(el("span",{text:msg}));box.hidden=false;}
+function prepPhoto(file){return loadImage(file).then(function(src){
+  var thumb=toCanvas(src,300).toDataURL("image/jpeg",0.6);if(!okThumb(thumb))thumb=toCanvas(src,200).toDataURL("image/jpeg",0.5);
+  return Promise.all([scanBars(src),new Promise(function(r){toCanvas(src,1280).toBlob(r,"image/jpeg",0.82);})]).then(function(x){
+    try{if(src.close)src.close();}catch(e){}
+    return {thumb:thumb,bars:x[0],blob:x[1]};});});}
+function prepAll(files){var out=[],i=0;out.bad=0;
+  function next(){if(i>=files.length)return Promise.resolve(out);var f=files[i++];
+    return prepPhoto(f).then(function(p){if(okThumb(p.thumb))out.push(p);else out.bad++;},function(){out.bad++;}).then(next);}
+  return next();}
+function fillBlanks(g,bars){
+  [["f-tipo",g.tipo,60],["f-marca",g.marca,60],["f-modelo",g.modelo,80],["f-pn",g.pn,60],["f-desc",g.descricao,160],["f-barras",bars||g.barras,60]].forEach(function(m){
+    var f=$(m[0]),v=clean(m[1],m[2]);if(v&&!f.value.trim())f.value=v;});
+  var s=clean(g.serie,40);if(s){var cur=splitSeries($("f-serie").value);if(!cur.some(function(x){return norm(x)===norm(s);}))$("f-serie").value=cur.concat([s]).join(", ");}}
+
+function onPhotos(list){
+  var files=Array.prototype.slice.call(list||[]).filter(function(f){return f&&(!f.type||/^image\//.test(f.type));});
+  if(!files.length)return;
+  var adding=!!(draft&&$("dlg").open),room=MAXF-(adding?draft.fotos.length:0),extra=0,token={};
+  var note=function(m,spin,err){if(adding)say($("fotos-st"),m,spin,err);else setStatus(m,spin,err);};
+  if(room<=0){note("Este item já tem "+MAXF+" fotos. Remova uma para adicionar outra.",false,true);return;}
+  if(files.length>room){extra=files.length-room;files=files.slice(0,room);}
+  pending=token;if(adding){draft.busy=true;$("btn-save").disabled=true;}
+  note(files.length>1?"Preparando "+files.length+" fotos…":"Preparando a foto…",true);
+  prepAll(files).then(function(ps){
+    if(pending!==token)return;
+    if(!ps.length)throw new Error("img");
+    var warn="",bars="";
+    if(extra)warn+=" "+extra+(extra>1?" fotos ficaram":" foto ficou")+" de fora (máximo de "+MAXF+" por item).";
+    if(ps.bad)warn+=" "+ps.bad+(ps.bad>1?" imagens não abriram.":" imagem não abriu.");
+    ps.forEach(function(p){if(!bars&&p.bars)bars=p.bars;});
+    var thumbs=ps.map(function(p){return p.thumb;}),blobs=ps.map(function(p){return p.blob;}).filter(Boolean);
+    function finish(g,msg){
+      if(pending!==token)return;pending=null;
+      if(adding){if(!draft)return;draft.busy=false;$("btn-save").disabled=false;
+        draft.fotos=uniq(draft.fotos.concat(thumbs)).slice(0,MAXF);renderFotos();fillBlanks(g||{},bars);refreshMatch();
+        say($("fotos-st"),(msg+warn).trim(),false,false);return;}
+      setStatus("");var vals=g||{};if(bars)vals.barras=bars;
+      openForm({mode:"new",fotos:thumbs,values:vals,note:(msg+warn).trim()});}
+    if(!aiReady()||!blobs.length)return finish(null,AI_OFF);
+    note(ps.length>1?"Lendo as "+ps.length+" fotos…":"Identificando o equipamento…",true);
+    return aiRead(blobs).then(function(g){
+      g=(g&&typeof g==="object"&&!Array.isArray(g))?Object.assign({},g):{};
+      var conf=norm(g.confianca),got=clean(g.modelo)||clean(g.pn)||clean(g.marca)||clean(g.tipo)||clean(g.serie);
+      finish(g,adding?(got?"Foto adicionada. Campos vazios completados com o que a IA leu; confira.":"Foto adicionada.")
+        :!got?"Não consegui ler a etiqueta. Preencha os dados.":conf==="alta"?"Lido pela IA. Confira antes de salvar.":"Lido pela IA com dúvida. Confira com atenção, principalmente modelo e série.");
+    },function(e){finish(null,adding?"Foto adicionada. "+((e&&e.msg)||""):(e&&e.msg)||"A IA não respondeu desta vez. Preencha os dados à mão.");});
+  }).catch(function(){if(pending!==token)return;pending=null;
+    if(adding&&draft){draft.busy=false;$("btn-save").disabled=false;}
+    note("Não consegui abrir essa imagem. Tente uma foto em JPG ou PNG.",false,true);});}
+
+function renderFotos(){var box=$("fotos"),fs=draft?draft.fotos:[];box.textContent="";
+  fs.forEach(function(t,i){
+    var img=el("img",{src:t,alt:i===0?"Foto 1, capa":"Foto "+(i+1)});
+    box.append(el("div",{class:"foto"},
+      i===0?img:el("button",{type:"button",class:"fimg","aria-label":"Usar a foto "+(i+1)+" como capa",title:"Usar como capa",onclick:function(){draft.fotos.splice(i,1);draft.fotos.unshift(t);renderFotos();}},img),
+      el("button",{type:"button",class:"x","aria-label":"Remover a foto "+(i+1),text:"×",onclick:function(){draft.fotos.splice(i,1);renderFotos();}})));});
+  box.hidden=!fs.length;
+  $("fotos-n").textContent=fs.length?fs.length+" de "+MAXF+" fotos"+(fs.length>1?" · a com borda é a capa; toque em outra para trocar":""):"Sem fotos. Adicione a da etiqueta para a IA ler.";
+  var full=fs.length>=MAXF;["cam2","gal2"].forEach(function(k){$("in-"+k).disabled=full;$("lb-"+k).classList.toggle("off",full);});}
 
 /* ---------- formulário ---------- */
 function readForm(){return {tipo:clean($("f-tipo").value,60),marca:clean($("f-marca").value,60),modelo:clean($("f-modelo").value,80),pn:clean($("f-pn").value,60),
@@ -341,7 +413,7 @@ function refreshMatch(){var box=$("match");if(!draft||draft.mode!=="new"){box.hi
 
 function openForm(o){
   var it=o.mode==="edit"?items.get(o.id):null;if(o.mode==="edit"&&!it)return;
-  var v=it||o.values||{};draft={mode:o.mode,id:o.id,thumb:o.thumb||null,match:null};delArmed=false;
+  var v=it||o.values||{};draft={mode:o.mode,id:o.id,fotos:it?fotosOf(it):uniq((o.fotos||[]).filter(okThumb)).slice(0,MAXF),match:null,busy:false};delArmed=false;pending=null;
   $("f-tipo").value=clean(v.tipo,60);$("f-marca").value=clean(v.marca,60);$("f-modelo").value=clean(v.modelo,80);$("f-pn").value=clean(v.pn,60);
   $("f-un").value=unOf({un:it?it.un:clean(v.unidade,8)});$("f-estado").value=it?(it.estado||""):"";if($("f-estado").selectedIndex<0)$("f-estado").value="";
   $("f-defeito").value=it?clean(it.defeito,160):"";$("w-defeito").hidden=$("f-estado").value!=="Com defeito";
@@ -350,7 +422,7 @@ function openForm(o){
   $("f-serie").value=it?(it.series||[]).join(", "):clean(v.serie,40);
   $("f-obs").value=it?clean(it.obs,300):"";
   $("f-desc").value=it?clean(it.desc,160):clean(v.descricao,160);$("f-area").value=it?clean(it.area,40):"";$("f-barras").value=clean(v.barras,60);
-  var img=$("dlg-img"),t=it?it.thumb:o.thumb;if(okThumb(t)){img.src=t;img.hidden=false;}else{img.removeAttribute("src");img.hidden=true;}
+  renderFotos();say($("fotos-st"),"");
   $("dlg-title").textContent=it?"Editar equipamento":"Novo equipamento";
   $("dlg-sub").textContent=o.note||(it?"Altere o que precisar e salve.":"Preencha os dados do equipamento.");
   $("btn-save").textContent=it?"Salvar alterações":"Salvar no estoque";$("btn-save").disabled=false;
@@ -358,22 +430,24 @@ function openForm(o){
   $("f-somar").checked=true;$("ferr").hidden=true;refreshMatch();
   var d=$("dlg");if(d.showModal){if(!d.open)d.showModal();}else d.setAttribute("open","");}
 
-function closeForm(){var d=$("dlg");if(d.close)d.close();else d.removeAttribute("open");draft=null;}
+function closeForm(){var d=$("dlg");if(d.close)d.close();else d.removeAttribute("open");draft=null;pending=null;}
 function formErr(m){var e=$("ferr");e.textContent=m;e.hidden=false;}
 
 function submit(ev){ev.preventDefault();if(!draft)return;
   if(!loaded){formErr("O estoque ainda está carregando. Aguarde um instante e salve de novo.");return;}
+  if(draft.busy){formErr("Aguarde as fotos terminarem de carregar.");return;}
   var v=readForm(),now=Date.now(),p;
   if(!v.tipo&&!v.marca&&!v.modelo&&!v.pn){formErr("Informe pelo menos o tipo, o modelo ou o part number.");return;}
   $("btn-save").disabled=true;
-  if(draft.mode==="edit"){v.atualizado=now;p=patchItem(draft.id,v);}
+  var fs=draft.fotos.slice(0,MAXF);
+  if(draft.mode==="edit"){v.atualizado=now;v.fotos=fs;v.thumb=fs[0]||"";p=patchItem(draft.id,v);}
   else{var m=findMatch(v);
     if(m&&$("f-somar").checked){
       var patch={qtd:toInt(m.it.qtd,0,99999,0)+v.qtd,series:splitSeries((m.it.series||[]).concat(v.series).join(",")),atualizado:now};
-      if(!okThumb(m.it.thumb)&&okThumb(draft.thumb))patch.thumb=draft.thumb;
+      if(fs.length){patch.fotos=uniq(fotosOf(m.it).concat(fs)).slice(0,MAXF);patch.thumb=patch.fotos[0];}
       if(!m.it.local&&v.local)patch.local=v.local;
       p=patchItem(m.id,patch);
-    }else{var id=newId();v.id=id;v.criado=now;v.atualizado=now;if(okThumb(draft.thumb))v.thumb=draft.thumb;p=saveItem(id,v);}}
+    }else{var id=newId();v.id=id;v.criado=now;v.atualizado=now;v.fotos=fs;v.thumb=fs[0]||"";p=saveItem(id,v);}}
   p.then(function(){closeForm();setStatus("Salvo no estoque.");setTimeout(function(){if($("status").textContent==="Salvo no estoque.")setStatus("");},2500);},
     function(){$("btn-save").disabled=false;formErr("Não consegui salvar. Verifique a conexão e se você tem permissão de edição, e tente de novo.");});}
 
@@ -392,14 +466,17 @@ function loadXlsx(){return new Promise(function(res,rej){if(window.ExcelJS)retur
   s.onload=function(){window.ExcelJS?res():rej(new Error("xlsx"));};s.onerror=function(){rej(new Error("xlsx"));};document.head.append(s);});}
 function sizeOf(src){return new Promise(function(res){var im=new Image();im.onload=function(){res({w:im.naturalWidth||1,h:im.naturalHeight||1});};im.onerror=function(){res(null);};im.src=src;});}
 function buildXlsx(list,r){
-  var wb=new window.ExcelJS.Workbook(),ws=wb.addWorksheet("Estoque"),BOX=96;
-  ws.addRow(["Foto"].concat(r[0]));ws.getRow(1).font={bold:true};ws.views=[{state:"frozen",ySplit:1}];
-  ws.columns.forEach(function(c,i){c.width=i===0?15:i===2?34:18;});
-  return Promise.all(list.map(function(x){return okThumb(x.it.thumb)?sizeOf(x.it.thumb):Promise.resolve(null);})).then(function(sz){
-    list.forEach(function(x,i){var row=ws.addRow([""].concat(r[i+1]));row.alignment={vertical:"middle",wrapText:true};
-      if(!sz[i])return;row.height=78;
-      var k=BOX/Math.max(sz[i].w,sz[i].h),id=wb.addImage({base64:x.it.thumb,extension:"jpeg"});
-      ws.addImage(id,{tl:{col:0.08,row:i+1.06},ext:{width:Math.round(sz[i].w*k),height:Math.round(sz[i].h*k)}});});
+  var wb=new window.ExcelJS.Workbook(),ws=wb.addWorksheet("Estoque"),BOX=96,k=0;
+  var fl=list.map(function(x){var f=fotosOf(x.it);if(f.length>k)k=f.length;return f;}),head=[],j;
+  for(j=0;j<k;j++)head.push("Foto "+(j+1));
+  ws.addRow(head.concat(r[0]));ws.getRow(1).font={bold:true};ws.views=[{state:"frozen",ySplit:1}];
+  ws.columns.forEach(function(c,i){c.width=i<k?15:i===k+1?34:18;});
+  var jobs=[];fl.forEach(function(f,i){f.forEach(function(t,jj){jobs.push(sizeOf(t).then(function(s){return s?{i:i,j:jj,t:t,s:s}:null;}));});});
+  return Promise.all(jobs).then(function(done){
+    list.forEach(function(x,i){var blank=[];for(var z=0;z<k;z++)blank.push("");
+      var row=ws.addRow(blank.concat(r[i+1]));row.alignment={vertical:"middle",wrapText:true};if(fl[i].length)row.height=78;});
+    done.forEach(function(d){if(!d)return;var kk=BOX/Math.max(d.s.w,d.s.h),id=wb.addImage({base64:d.t,extension:"jpeg"});
+      ws.addImage(id,{tl:{col:d.j+0.08,row:d.i+1.06},ext:{width:Math.round(d.s.w*kk),height:Math.round(d.s.h*kk)}});});
     return wb.xlsx.writeBuffer();});}
 function saveFile(name,data){var blob=data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"});
   var u=URL.createObjectURL(blob),a=el("a",{href:u,download:name});document.body.append(a);a.click();a.remove();
@@ -415,12 +492,12 @@ function doExport(){var list=visibleAll(),r=rows(list),day=new Date().toISOStrin
     navigator.clipboard.writeText(tsv).then(function(){setStatus("Lista copiada, sem fotos. Cole no Excel ou no Google Planilhas.");},function(){setStatus("Não consegui copiar a lista.",false,true);});}}
 
 /* ---------- eventos ---------- */
-["in-cam","in-gal"].forEach(function(id){$(id).addEventListener("change",function(e){var f=e.target.files&&e.target.files[0];e.target.value="";onPhoto(f);});});
+["in-cam","in-gal","in-cam2","in-gal2"].forEach(function(id){$(id).addEventListener("change",function(e){var fs=Array.prototype.slice.call(e.target.files||[]);e.target.value="";onPhotos(fs);});});
 $("btn-manual").addEventListener("click",function(){openForm({mode:"new",values:{}});});
 $("form").addEventListener("submit",submit);
 $("btn-cancel").addEventListener("click",closeForm);
 $("btn-del").addEventListener("click",del);
-$("dlg").addEventListener("close",function(){draft=null;});
+$("dlg").addEventListener("close",function(){draft=null;pending=null;});
 ["f-marca","f-modelo","f-pn","f-qtd","f-un","f-estado"].forEach(function(id){$(id).addEventListener("input",refreshMatch);});
 $("f-estado").addEventListener("change",function(){$("w-defeito").hidden=$("f-estado").value!=="Com defeito";});
 $("q").addEventListener("input",render);

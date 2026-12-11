@@ -22,6 +22,10 @@ create table if not exists public.estoque_itens (
   series     text[] not null default '{}',
   obs        text,
   thumb      text check (thumb is null or length(thumb) < 120000),
+  fotos      text[] not null default '{}'
+             constraint estoque_itens_fotos_limite check (
+               cardinality(fotos) <= 6
+               and coalesce(octet_length(array_to_string(fotos, '')), 0) < 800000),
   criado     timestamptz not null default now(),
   atualizado timestamptz not null default now(),
   criado_por uuid default auth.uid()
